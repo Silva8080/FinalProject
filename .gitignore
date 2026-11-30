@@ -2,10 +2,15 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # Generated data (rebuilt by the import scripts)
 *.db
+*.db-journal
 backend/data/
+
+# Review files (share directly, don't commit)
+review_top_words.csv
 
 # Editor / OS
 .idea/
@@ -16,3 +21,6 @@ backend/data/
 
 # Extension tooling
 node_modules/
+
+# Temporary file written by the AI step
+ai_generated.tmpscratch.py

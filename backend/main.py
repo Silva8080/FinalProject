@@ -1,11 +1,14 @@
 import json
 import sqlite3
 from pathlib import Path
+import re
 
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from ai_live import generate_word, worth_generating
 from text_utils import TYPE_JA, normalize, strip_possessive
 from anki import AnkiError, add_card
 from lemmatizer import lemmatize, noun_tokens, plural_lemma, rule_lemma, verb_tokens
@@ -52,6 +55,9 @@ class LookupResult(BaseModel):
     senses: list[Sense]
     # Example sentences; can be empty / 例文のリスト（空の場合あり）
     examples: list[Example] = []
+    # True if any meaning or example was written by AI and not reviewed
+    # AIが作った（未確認の）意味や例文を含む場合は True
+    ai_generated: bool = False
 
 
 # Path to the dictionary database / 辞書データベースのパス
@@ -168,8 +174,69 @@ ACRONYMS = {
     "EU": "european union",
     "UN": "united nations",
 }
+
+MISS_OK = re.compile(r"[a-z][a-z' \-]{1,30}")
+
+
+def log_miss(word: str, sentence: str):
+    # Remember words that were not found, so entries can be generated for them
+    # 見つからなかった単語を記録する（後でAIで作るため）
+    if not MISS_OK.fullmatch(word):
+        return
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute("CREATE TABLE IF NOT EXISTS misses "
+                     "(word TEXT PRIMARY KEY, count INTEGER NOT NULL, context TEXT)")
+        conn.execute(
+            "INSERT INTO misses (word, count, context) VALUES (?, 1, ?) "
+            "ON CONFLICT(word) DO UPDATE SET count = count + 1, "
+            "context = COALESCE(NULLIF(?, ''), context)",
+            (word, sentence[:200], sentence[:200]),
+        )
+        conn.commit()
+    except sqlite3.Error:
+        pass
+    finally:
+        conn.close()
+
+
+def find_ai_senses(word: str):
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT type, meanings FROM ai_senses WHERE word = ? ORDER BY position", (word,)
+        ).fetchall()
+        return [{"type": t, "type_ja": TYPE_JA.get(t, ""), "meanings": json.loads(m)}
+                for t, m in rows]
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+
+
+def find_ai_examples(word: str):
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT english, japanese FROM ai_examples WHERE word = ? ORDER BY id", (word,)
+        ).fetchall()
+        return [{"english": e, "japanese": j} for e, j in rows]
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+
+
+def get_examples(word: str):
+    # Normal examples first; AI examples only if there are none
+    # 通常の例文を優先し、なければAIの例文を使う
+    examples = find_examples(word)
+    if examples:
+        return examples, False
+    ai = find_ai_examples(word)
+    return ai, bool(ai)
 @app.get("/lookup", response_model=LookupResult)
-def lookup(word: str, sentence: str = ""):
+def lookup(word: str, background_tasks: BackgroundTasks, sentence: str = ""):
     # "US" (capitals) means the country; "us" (lowercase) is the pronoun
     # 大文字の "US" は国、小文字の "us" は代名詞
     raw = word.strip().strip(",;:!?\"'()“”")
@@ -199,12 +266,29 @@ def lookup(word: str, sentence: str = ""):
     if not senses:
         senses = find_senses(clean)
 
+    ai = False
     if not senses:
+        # Nothing found: generate now and wait (the popup has nothing else to show)
+        # 何も見つからない: 今作って待つ（ポップアップに出せるものがないため）
+        if worth_generating(clean, missing=True):
+            generate_word(clean, sentence)
+        senses = find_ai_senses(clean)
+        ai = bool(senses)
+    if not senses:
+        log_miss(clean, sentence)
         raise HTTPException(status_code=404, detail="Word not found")
+
+    examples, ai_examples = get_examples(clean)
+    if not examples and worth_generating(clean, missing=False):
+        # Has meanings, lacks examples: generate in the background for next time
+        # 意味はあるが例文がない: 裏で作って、次回から表示する
+        background_tasks.add_task(generate_word, clean, sentence)
+
     return {
         "word": clean,
         "senses": senses,
-        "examples": find_examples(clean),
+        "examples": examples,
+        "ai_generated": ai or ai_examples,
     }
 
 def build_back(senses, examples, context=""):
@@ -254,8 +338,8 @@ class AnkiResult(BaseModel):
 @app.post("/anki/add", response_model=AnkiResult)
 def anki_add(card: AnkiCard):
     clean = normalize(card.word)
-    senses = find_senses(clean)
-    examples = find_examples(clean) if senses else []
+    senses = find_senses(clean) or find_ai_senses(clean)
+    examples = get_examples(clean)[0] if senses else []
 
     if senses:
         back = build_back(senses, examples, card.sentence)

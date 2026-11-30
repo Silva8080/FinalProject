@@ -12,6 +12,7 @@ DB_PATH = Path(__file__).parent / "database" / "dictionary.db"
 ENTRIES = {
     "give up": [("phrasal verb", ["諦める", "やめる", "降参する"])],
     "dog": [("noun", ["犬", "イヌ", "わんこ"])],
+    "sustainable": [("adjective", ["持続可能な", "維持できる"])],
     "go": [
         ("verb", ["行く", "出かける", "向かう"]),
         ("verb", ["進む", "うまくいく", "動く"]),
@@ -175,6 +176,7 @@ ENTRIES = {
         ("adjective", ["間違った", "誤った", "嘘の", "虚偽の"]),
         ("adjective", ["偽の", "人工の", "疑似の"]),
     ],
+
     "south korea": [("noun", ["韓国", "大韓民国"])],
     "north korea": [("noun", ["北朝鮮", "朝鮮民主主義人民共和国"])],
     "korea": [("noun", ["韓国", "朝鮮半島"])],

@@ -1,0 +1,266 @@
+{
+  "based": {
+    "confidence": "high",
+    "examples": [
+      {
+        "english": "This decision was based on careful analysis.",
+        "japanese": "この決定は綿密な分析に基づいています。"
+      },
+      {
+        "english": "The company is based in Tokyo.",
+        "japanese": "その会社は東京に拠点を置いています。"
+      },
+      {
+        "english": "His arguments were based on solid evidence.",
+        "japanese": "彼の主張は確固たる証拠に基づいていた。"
+      }
+    ],
+    "gap": "no_examples",
+    "note": "Often used with the preposition 'on' to indicate the foundation or origin.",
+    "register": "standard",
+    "senses": [
+      {
+        "meanings": [
+          "〜に基づいた",
+          "〜を根拠とした"
+        ],
+        "type": "adjective"
+      },
+      {
+        "meanings": [
+          "〜に拠点を置く",
+          "〜が本拠地の"
+        ],
+        "type": "adjective"
+      }
+    ],
+    "status": "ai"
+  },
+  "fuck": {
+    "confidence": "high",
+    "examples": [
+      {
+        "english": "He fucked her last night.",
+        "japanese": "彼は昨夜、彼女とやった。"
+      },
+      {
+        "english": "You really fucked up this project.",
+        "japanese": "お前がこの企画を本当に台無しにした。"
+      },
+      {
+        "english": "Oh, fuck! I spilled coffee all over my new shirt.",
+        "japanese": "くそっ！新しいシャツにコーヒーをこぼしちゃった。"
+      }
+    ],
+    "gap": "no_examples",
+    "note": "Extremely vulgar; avoid using it in most contexts as it can be highly offensive.",
+    "register": "vulgar",
+    "senses": [
+      {
+        "meanings": [
+          "やる",
+          "はめる"
+        ],
+        "type": "verb"
+      },
+      {
+        "meanings": [
+          "台無しにする",
+          "ひどい目に遭わせる"
+        ],
+        "type": "verb"
+      },
+      {
+        "meanings": [
+          "くそっ！",
+          "ちくしょう！"
+        ],
+        "type": "interjection"
+      }
+    ],
+    "status": "hold"
+  },
+  "fucking": {
+    "confidence": "high",
+    "examples": [
+      {
+        "english": "This is a fucking nightmare.",
+        "japanese": "これはファッキン悪夢だ。"
+      },
+      {
+        "english": "I'm fucking tired.",
+        "japanese": "私はクソ疲れているよ。"
+      },
+      {
+        "english": "They were caught mid-fucking.",
+        "japanese": "彼らはハメている最中に捕まった。"
+      }
+    ],
+    "gap": "no_examples",
+    "note": "Extremely vulgar. Used to add strong emphasis or express anger/frustration. Avoid in polite conversation.",
+    "register": "vulgar",
+    "senses": [
+      {
+        "meanings": [
+          "ファッキン",
+          "くそったれな",
+          "ひどい"
+        ],
+        "type": "adjective"
+      },
+      {
+        "meanings": [
+          "全く (強調として)",
+          "クソ (強調として)",
+          "ものすごく"
+        ],
+        "type": "adverb"
+      },
+      {
+        "meanings": [
+          "ハメ (性交)",
+          "ハメハメ (性交)"
+        ],
+        "type": "noun"
+      }
+    ],
+    "status": "hold"
+  },
+  "non": {
+    "confidence": "high",
+    "examples": [
+      {
+        "english": "The product is non-toxic.",
+        "japanese": "その製品は無毒です。"
+      },
+      {
+        "english": "He is a non-smoker.",
+        "japanese": "彼は非喫煙者です。"
+      },
+      {
+        "english": "We watched a non-fiction film.",
+        "japanese": "私たちはノンフィクション映画を観ました。"
+      }
+    ],
+    "gap": "no_examples",
+    "note": "Primarily used as a prefix meaning 'not' or 'without'.",
+    "register": "standard",
+    "senses": [
+      {
+        "meanings": [
+          "〜でない",
+          "非〜",
+          "無〜"
+        ],
+        "type": "other"
+      }
+    ],
+    "status": "ai"
+  },
+  "rizz": {
+    "confidence": "high",
+    "examples": [
+      {
+        "english": "That guy has serious rizz; he can talk to anyone.",
+        "japanese": "あの人は本当にモテるね。誰とでも話せるんだから。"
+      },
+      {
+        "english": "He tried to rizz her at the party, but it didn't work.",
+        "japanese": "彼はパーティーで彼女を口説こうとしたけど、うまくいかなかった。"
+      },
+      {
+        "english": "Her rizz is off the charts, no wonder she's so popular.",
+        "japanese": "彼女の魅力は半端ないね、人気があるのも当然だよ。"
+      }
+    ],
+    "gap": "live",
+    "note": "「rizz」は「charisma（カリスマ）」の略から生まれた現代スラングで、特に若者の間で人気があります。主にユーモラスに使われます。",
+    "register": "slang",
+    "senses": [
+      {
+        "meanings": [
+          "人を惹きつける魅力",
+          "異性を口説く能力",
+          "カリスマ性"
+        ],
+        "type": "noun"
+      },
+      {
+        "meanings": [
+          "（異性を）口説く",
+          "魅力で惹きつける"
+        ],
+        "type": "verb"
+      }
+    ],
+    "status": "ai"
+  },
+  "shit": {
+    "confidence": "high",
+    "examples": [
+      {
+        "english": "Oh, shit! I forgot my phone.",
+        "japanese": "ちくしょう、携帯を忘れた！"
+      },
+      {
+        "english": "Watch out, there's dog shit on the street.",
+        "japanese": "気をつけろ、道に犬のくそがあるぞ。"
+      },
+      {
+        "english": "This whole project is a load of shit.",
+        "japanese": "このプロジェクトは全くのたわごとだ。"
+      }
+    ],
+    "gap": "no_examples",
+    "note": "非常に下品な言葉なので、使用には十分注意してください。",
+    "register": "vulgar",
+    "senses": [
+      {
+        "meanings": [
+          "くそっ",
+          "ちくしょう"
+        ],
+        "type": "interjection"
+      },
+      {
+        "meanings": [
+          "くそ",
+          "たわごと"
+        ],
+        "type": "noun"
+      }
+    ],
+    "status": "hold"
+  },
+  "sustainable": {
+    "confidence": "high",
+    "examples": [
+      {
+        "english": "Achieving a sustainable society requires global cooperation.",
+        "japanese": "持続可能な社会を実現するには、世界的な協力が必要です。"
+      },
+      {
+        "english": "Many designers are now using sustainable materials.",
+        "japanese": "多くのデザイナーが現在、持続可能な素材を使用しています。"
+      },
+      {
+        "english": "Is this level of spending truly sustainable for the company?",
+        "japanese": "この支出水準は会社にとって本当に持続可能なのでしょうか。"
+      }
+    ],
+    "gap": "live",
+    "note": "「持続可能な」は、ある状態や活動が長期的に継続できることを意味し、特に環境問題の文脈でよく使われます。",
+    "register": "standard",
+    "senses": [
+      {
+        "meanings": [
+          "持続可能な",
+          "環境に優しい",
+          "維持できる"
+        ],
+        "type": "adjective"
+      }
+    ],
+    "status": "ai"
+  }
+}
