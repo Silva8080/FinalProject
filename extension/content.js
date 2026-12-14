@@ -17,7 +17,7 @@
   let lastHoverKey = '';
   let lookupSequence = 0;
   let highlight = null;
-  let activeCaption = null;
+  let activeRange = null;
   let lastPointer = null;
 
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -26,7 +26,10 @@
   const isEditable = el => !!el?.closest?.('input,textarea,select,[contenteditable="true"],[role="textbox"]');
   const insidePopup = el => !!el?.closest?.('#easyread-popup');
 
-  chrome.storage.local.get(ANKI_KEY).then(result => {
+  const runtimeReady = () => typeof chrome !== 'undefined' && !!chrome.runtime?.id && typeof chrome.runtime?.sendMessage === 'function';
+  const storageReady = () => typeof chrome !== 'undefined' && !!chrome.storage?.local;
+
+  if (storageReady()) chrome.storage.local.get(ANKI_KEY).then(result => {
     savedWords = new Set(Array.isArray(result[ANKI_KEY]) ? result[ANKI_KEY] : []);
     refreshAnkiStatus();
   }).catch(console.error);
@@ -34,6 +37,11 @@
   function send(message) {
     return new Promise(resolve => {
       try {
+        if (!runtimeReady()) {
+          console.warn('[EasyRead] 拡張機能の接続が無効です。拡張機能とYouTubeページを再読み込みしてください。');
+          resolve(null);
+          return;
+        }
         chrome.runtime.sendMessage(message, response => {
           if (chrome.runtime.lastError) {
             console.warn('[EasyRead]', chrome.runtime.lastError.message);
@@ -68,6 +76,7 @@
 
   async function saveHistory(word) {
     const key = `history_${location.hostname}`;
+    if (!storageReady()) return;
     try {
       const result = await chrome.storage.local.get(key);
       const history = Array.isArray(result[key]) ? result[key] : [];
@@ -75,6 +84,7 @@
     } catch (err) { console.warn('[EasyRead history]', err); }
   }
   async function getHistory() {
+    if (!storageReady()) return [];
     try {
       const key = `history_${location.hostname}`;
       const result = await chrome.storage.local.get(key);
@@ -97,7 +107,7 @@
   function removeHighlight() {
     highlight?.remove();
     highlight = null;
-    activeCaption = null;
+    activeRange = null;
   }
   function clearInteraction() {
     clearTimeout(hoverTimer);
@@ -130,7 +140,7 @@
     }});
     if (result?.status === 'ok') {
       savedWords.add(wordKey(data.word));
-      try { await chrome.storage.local.set({[ANKI_KEY]: [...savedWords]}); }
+      try { if (storageReady()) await chrome.storage.local.set({[ANKI_KEY]: [...savedWords]}); }
       catch (err) { console.warn('[EasyRead Anki local status]', err); }
       refreshAnkiStatus();
     } else if (popup && popupData === data) {
@@ -281,7 +291,12 @@
     const text = caret.node.textContent || '';
     const bounds = extractBounds(text, caret.offset);
     if (!bounds) return null;
-    return {word:bounds.word, sentence:caret.node.parentElement?.innerText || text};
+    const range = document.createRange();
+    range.setStart(caret.node, bounds.start);
+    range.setEnd(caret.node, bounds.end);
+    const rects = [...range.getClientRects()];
+    if (!rects.some(r => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2)) return null;
+    return {word:bounds.word, sentence:caret.node.parentElement?.innerText || text, range};
   }
   function paintHighlight(result) {
     removeHighlight();
@@ -298,7 +313,7 @@
     }
     document.body.appendChild(layer);
     highlight = layer;
-    activeCaption = result.segment;
+    activeRange = result.range.cloneRange();
   }
 
   document.addEventListener('mousemove', event => {
@@ -310,20 +325,25 @@
     hoverTimer = setTimeout(() => {
       if (!shiftPressed) return;
       const result = (isYouTube() ? captionHover(x, y) : null) || normalHover(x, y);
-      if (!result?.word) {removeHighlight(); lastHoverKey = ''; return;}
+      if (!result?.word) {lastHoverKey = ''; return;}
       const key = JSON.stringify([result.word, result.sentence]);
       if (key === lastHoverKey) return;
       lastHoverKey = key;
       paintHighlight(result);
       executeLookup(result.word, result.sentence);
-    }, 150);
+    }, 1);
   });
 
   function selectionLookup(event) {
     if (insidePopup(event.target) || isEditable(event.target)) return;
-    const text = window.getSelection()?.toString().trim();
+    const selection = window.getSelection();
+    const text = selection?.toString().trim();
     if (!text) return;
     const sentence = isYouTube() ? getYouTubeCaption() || getSentence() : getSentence();
+    if (selection?.rangeCount) {
+      const range = selection.getRangeAt(0).cloneRange();
+      paintHighlight({range});
+    }
     executeLookup(text, sentence);
   }
   document.addEventListener('mouseup', selectionLookup);
@@ -338,13 +358,21 @@
     if (key === 's') {event.preventDefault(); if (popupData) speak(popupData.word);}
   });
   document.addEventListener('keyup', event => {
-    if (event.key === 'Shift') {shiftPressed = false; clearInteraction();}
+    if (event.key === 'Shift') {shiftPressed = false; clearTimeout(hoverTimer); lastHoverKey = '';}
   });
-  window.addEventListener('blur', () => {shiftPressed = false; clearInteraction();});
+  window.addEventListener('blur', () => {shiftPressed = false; clearTimeout(hoverTimer); lastHoverKey = '';});
   document.addEventListener('click', event => {
     if (popup && !popup.contains(event.target)) clearInteraction();
   });
-  // Highlight tracks subtitle layout changes without modifying YouTube's caption DOM.
-  window.addEventListener('scroll', () => removeHighlight(), {passive:true});
-  window.addEventListener('resize', () => removeHighlight());
+  // Reposition the overlay after scrolling or resizing, without editing site text.
+  function refreshHighlight() {
+    if (!activeRange) return;
+    try {
+      const range = activeRange.cloneRange();
+      if (!range.startContainer.isConnected) {removeHighlight(); return;}
+      paintHighlight({range});
+    } catch {removeHighlight();}
+  }
+  window.addEventListener('scroll', refreshHighlight, {passive:true, capture:true});
+  window.addEventListener('resize', refreshHighlight);
 })();
