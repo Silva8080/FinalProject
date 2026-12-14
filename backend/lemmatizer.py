@@ -76,3 +76,39 @@ def plural_lemma(word: str, is_word) -> str | None:
         if is_word(c):
             return c
     return None
+
+# spaCy tag -> (English, Japanese) / spaCyの品詞タグ -> 活用の種類
+TAG_KIND = {
+    "VBD": ("verb, past tense", "動詞の過去形"),
+    "VBN": ("verb, past participle", "動詞の過去分詞"),
+    "VBG": ("verb, -ing form", "動詞の現在分詞・動名詞（-ing形）"),
+    "VBZ": ("verb, third-person singular", "動詞の三人称単数現在形"),
+    "NNS": ("noun, plural", "名詞の複数形"),
+    "NNPS": ("noun, plural", "名詞の複数形"),
+    "JJR": ("adjective, comparative", "形容詞の比較級"),
+    "JJS": ("adjective, superlative", "形容詞の最上級"),
+    "RBR": ("adverb, comparative", "副詞の比較級"),
+    "RBS": ("adverb, superlative", "副詞の最上級"),
+}
+
+
+def inflection_kind(written: str, sentence: str = "") -> dict:
+    # What kind of inflected form this is. For a phrase, the first word decides.
+    # 活用形の種類を返す。フレーズの場合は最初の単語で判定する
+    first = written.split()[0]
+    doc = _nlp(sentence if sentence else first)
+    for token in doc:
+        if token.text.lower() == first:
+            hit = TAG_KIND.get(token.tag_)
+            if hit:
+                return {"kind": hit[0], "kind_ja": hit[1]}
+            break
+
+    # Fallback: guess from the spelling / 判定できないときは、つづりで推測する
+    if first.endswith("ing"):
+        return {"kind": "-ing form", "kind_ja": "現在分詞・動名詞（-ing形）"}
+    if first.endswith("ed"):
+        return {"kind": "past tense / past participle", "kind_ja": "過去形・過去分詞"}
+    if first.endswith("s"):
+        return {"kind": "plural / third-person singular", "kind_ja": "複数形・三人称単数現在形"}
+    return {"kind": "inflected form", "kind_ja": "活用形"}

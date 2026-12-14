@@ -6,7 +6,7 @@ EasyRead is a "reverse Yomitan" for Japanese learners of English. Hover over a w
 
 ## Status
 
-Prototype. The backend (dictionary lookup with lemmatization, phrase detection in a sentence, example sentences, optional AI-generated entries, and Anki card creation) works. The Chrome extension is under development.
+Prototype. The backend (dictionary lookup with lemmatization, inflection info, phrase detection in a sentence, example sentences, optional AI-generated entries, and Anki card creation) works. The Chrome extension is under development.
 
 ## Project structure
 
@@ -141,7 +141,7 @@ Query parameters:
 | Name | Required | Description |
 | --- | --- | --- |
 | `word` | yes | The hovered word (or a phrase). Send it as written in the subtitle (`US` and `us` are different). |
-| `sentence` | no | The whole subtitle line that contains the word. If sent, the backend looks for a phrase around the word (for example `give up`). |
+| `sentence` | no | The whole subtitle line that contains the word. If sent, the backend looks for a phrase around the word (for example `give up`) and identifies inflected forms more accurately. Always send it when you can. |
 
 Always URL-encode both values (`encodeURIComponent` in JavaScript).
 
@@ -158,21 +158,55 @@ Always URL-encode both values (`encodeURIComponent` in JavaScript).
     { "english": "Tom laid his racket on the ground.", "japanese": "トムはラケットを地面に置いた。" },
     { "english": "I bought this racket at a 20 percent discount.", "japanese": "私はこのラケットを２０％引きで買った。" }
   ],
-  "ai_generated": false
+  "ai_generated": false,
+  "inflection": null
 }
 ```
 
-- `word`: the dictionary entry that was found, not the raw input. Use it as the popup heading. The input is normalized first (lowercase, punctuation removed, possessive `'s` removed). If there is no exact match, the word is converted to its base form (lemma) and searched again. For example, `Give up!` returns `give up`, and `gave up` also returns `give up`. `running` returns `run`, and `taxes` returns `tax`.
+- `word`: the dictionary entry that was found, not the raw input. The input is normalized first (lowercase, punctuation removed, possessive `'s` removed). If there is no exact match, the word is converted to its base form (lemma) and searched again. For example, `Give up!` returns `give up`, and `gave up` also returns `give up`. `running` returns `run`, and `taxes` returns `tax`.
 - `senses`: a list of meaning groups, best first. Each has a part-of-speech `type`, its Japanese label `type_ja`, and a list of Japanese `meanings`.
 - `type_ja`: the part of speech in Japanese (for example `名詞`, `動詞`, `句動詞`). It is an empty string if the type has no Japanese label, so fall back to `type`.
 - `examples`: up to 3 example sentences with Japanese translations. It can be an empty list `[]` (for rare words or phrases), so the popup must handle that.
 - `ai_generated`: `true` if the meanings or the examples were written by AI and not reviewed. The popup can show a small "AI" label.
+- `inflection`: set only when the hovered word is an inflected form of the dictionary entry. It is `null` otherwise. See below.
 
 404 Not Found (word not in the dictionary):
 
 ```json
 { "detail": "Word not found" }
 ```
+
+#### Inflected forms
+
+When the word is an inflected form (past tense, plural, `-ing` form, and so on), `word` is the dictionary form and `inflection` describes the form that was written:
+
+```
+GET /lookup?word=running&sentence=He%20is%20running%20fast
+```
+
+```json
+{
+  "word": "run",
+  "senses": [
+    { "type": "verb", "type_ja": "動詞", "meanings": ["走る", "経営する", "流れる"] }
+  ],
+  "examples": [
+    { "english": "I run every morning.", "japanese": "毎朝走っている。" }
+  ],
+  "ai_generated": false,
+  "inflection": {
+    "form": "running",
+    "kind": "verb, -ing form",
+    "kind_ja": "動詞の現在分詞・動名詞（-ing形）"
+  }
+}
+```
+
+- `form`: the word or phrase as written in the subtitle (for example `gave up`).
+- `kind`, `kind_ja`: the kind of inflection in English and Japanese (for example `verb, past tense` / `動詞の過去形`, `noun, plural` / `名詞の複数形`).
+- Suggested popup layout: first show `form` with `kind_ja`, then the dictionary form `word`, then the meanings.
+- The kind is judged from the sentence, so it is more accurate when `sentence` is sent. For a lone word it can be wrong or looser (for example `過去形・過去分詞`).
+- Words that are their own dictionary entries (for example `best`, `better`, `left`) have no `inflection`.
 
 #### Phrase detection with `sentence`
 
@@ -255,6 +289,6 @@ AI-generated entries are stored in `backend/ai_generated.json`, which is committ
 
 - Dictionary data: JMdict/EDRDG, licensed under CC BY-SA 4.0 (https://www.edrdg.org/). Accessed through the jmdict-simplified project.
 - Example sentences: Tatoeba (https://tatoeba.org/), licensed under CC BY 2.0 FR.
-- Lemmatization: spaCy (https://spacy.io/) with the `en_core_web_sm` model.
+- Lemmatization and inflection info: spaCy (https://spacy.io/) with the `en_core_web_sm` model.
 - Word frequency: wordfreq (https://github.com/rspeer/wordfreq).
 - Optional AI-generated entries: Google Gemini API.

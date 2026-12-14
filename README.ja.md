@@ -6,7 +6,7 @@ EasyReadは、日本人の英語学習者のための「逆Yomitan」です。Yo
 
 ## 現在の状況
 
-プロトタイプです。バックエンド（レンマ化つきの辞書検索、文中のフレーズ検出、例文、AIによる追加データ（任意）、Ankiカード作成）は動作します。Chrome拡張機能は開発中です。
+プロトタイプです。バックエンド（レンマ化と活用形の情報つきの辞書検索、文中のフレーズ検出、例文、AIによる追加データ（任意）、Ankiカード作成）は動作します。Chrome拡張機能は開発中です。
 
 ## プロジェクト構成
 
@@ -141,7 +141,7 @@ uv run python load_ai.py                  # 結果をデータベースに読み
 | 名前 | 必須 | 説明 |
 | --- | --- | --- |
 | `word` | はい | マウスを乗せた単語（またはフレーズ）。字幕に書かれているとおりに送ってください（`US` と `us` は別物です）。 |
-| `sentence` | いいえ | その単語を含む字幕の1行全体。送ると、単語の周りのフレーズ（例: `give up`）を探します。 |
+| `sentence` | いいえ | その単語を含む字幕の1行全体。送ると、単語の周りのフレーズ（例: `give up`）を探し、活用形の判定もより正確になります。できるだけ送ってください。 |
 
 どちらの値も必ずURLエンコードしてください（JavaScriptでは `encodeURIComponent`）。
 
@@ -158,7 +158,8 @@ uv run python load_ai.py                  # 結果をデータベースに読み
     { "english": "Tom laid his racket on the ground.", "japanese": "トムはラケットを地面に置いた。" },
     { "english": "I bought this racket at a 20 percent discount.", "japanese": "私はこのラケットを２０％引きで買った。" }
   ],
-  "ai_generated": false
+  "ai_generated": false,
+  "inflection": null
 }
 ```
 
@@ -167,12 +168,45 @@ uv run python load_ai.py                  # 結果をデータベースに読み
 - `type_ja`: 品詞の日本語表記です（例: `名詞`、`動詞`、`句動詞`）。日本語の表記がない場合は空文字列なので、その場合は `type` を使ってください。
 - `examples`: 日本語訳つきの例文のリストで、最大3件です。空のリスト `[]` になることがある（珍しい単語やフレーズの場合）ので、ポップアップ側で空の場合を処理してください。
 - `ai_generated`: 意味または例文がAIによって作られ、まだ確認されていない場合は `true` です。ポップアップに小さな「AI」ラベルを表示できます。
+- `inflection`: マウスを乗せた単語が辞書の見出し語の活用形のときだけ入ります。それ以外は `null` です。下記を参照してください。
 
 見つからない場合 (404 Not Found):
 
 ```json
 { "detail": "Word not found" }
 ```
+
+#### 活用形
+
+単語が活用形（過去形、複数形、-ing形など）のとき、`word` は辞書の形になり、`inflection` に書かれていた形の情報が入ります。
+
+```
+GET /lookup?word=running&sentence=He%20is%20running%20fast
+```
+
+```json
+{
+  "word": "run",
+  "senses": [
+    { "type": "verb", "type_ja": "動詞", "meanings": ["走る", "経営する", "流れる"] }
+  ],
+  "examples": [
+    { "english": "I run every morning.", "japanese": "毎朝走っている。" }
+  ],
+  "ai_generated": false,
+  "inflection": {
+    "form": "running",
+    "kind": "verb, -ing form",
+    "kind_ja": "動詞の現在分詞・動名詞（-ing形）"
+  }
+}
+```
+
+- `form`: 字幕に書かれていた単語またはフレーズです（例: `gave up`）。
+- `kind`、`kind_ja`: 活用の種類（英語と日本語）です（例: `verb, past tense` / `動詞の過去形`、`noun, plural` / `名詞の複数形`）。
+- ポップアップの表示例: 最初に `form` と `kind_ja` を表示し、次に辞書の形 `word`、そのあとに意味を表示します。
+- 種類は文から判定するため、`sentence` を送ると正確になります。単語だけの場合は、間違ったり、おおまかな表示（例: `過去形・過去分詞`）になったりすることがあります。
+- それ自体が辞書の見出し語になっている単語（例: `best`、`better`、`left`）には `inflection` は付きません。
 
 #### `sentence` によるフレーズ検出
 
@@ -255,6 +289,6 @@ AIが生成したデータは `backend/ai_generated.json` に保存され、こ�
 
 - 辞書データ: JMdict/EDRDG（CC BY-SA 4.0）https://www.edrdg.org/ 。jmdict-simplified プロジェクト経由で利用しています。
 - 例文: Tatoeba（CC BY 2.0 FR）https://tatoeba.org/
-- レンマ化: spaCy（https://spacy.io/）と `en_core_web_sm` モデル
+- レンマ化と活用形の情報: spaCy（https://spacy.io/）と `en_core_web_sm` モデル
 - 単語の頻度: wordfreq（https://github.com/rspeer/wordfreq）
 - AIによる追加データ（任意）: Google Gemini API

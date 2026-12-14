@@ -11,7 +11,8 @@ from pydantic import BaseModel
 from ai_live import generate_word, worth_generating
 from text_utils import TYPE_JA, normalize, strip_possessive
 from anki import AnkiError, add_card
-from lemmatizer import lemmatize, noun_tokens, plural_lemma, rule_lemma, verb_tokens
+from lemmatizer import (inflection_kind, lemmatize, noun_tokens, plural_lemma,
+                        rule_lemma, verb_tokens)
 from phrases import candidate_phrases
 from html import escape
 from seed import ENTRIES as CURATED
@@ -47,18 +48,22 @@ class Example(BaseModel):
     # Its Japanese translation / 例文の日本語訳
     japanese: str
 
+class Inflection(BaseModel):
+    # The word as written in the subtitle (for example "gave up")
+    # 字幕に書かれていた形（例: "gave up"）
+    form: str
+    # Kind of inflection in English and Japanese / 活用の種類（英語・日本語）
+    kind: str
+    kind_ja: str
+
 
 class LookupResult(BaseModel):
-    # Normalized word / 正規化した単語
     word: str
-    # List of senses, best first / 意味のまとまりのリスト（重要な順）
     senses: list[Sense]
-    # Example sentences; can be empty / 例文のリスト（空の場合あり）
     examples: list[Example] = []
-    # True if any meaning or example was written by AI and not reviewed
-    # AIが作った（未確認の）意味や例文を含む場合は True
     ai_generated: bool = False
-
+    # Set only when the word was an inflected form / 活用形のときだけ入る
+    inflection: Inflection | None = None
 
 # Path to the dictionary database / 辞書データベースのパス
 DB_PATH = Path(__file__).parent / "database" / "dictionary.db"
@@ -124,8 +129,6 @@ def find_in_sentence(word: str, sentence: str):
 
             is_phrase = " " in option
             is_phrasal = all(s["type"] == "phrasal verb" for s in senses)
-            # Noun compound: noun-only entry made of words used as nouns here
-            # 名詞の複合語: 名詞だけのエントリで、文中でも全部の語が名詞
             is_compound = (
                 all(s["type"] == "noun" for s in senses)
                 and all(w in nouns for w in words)
@@ -135,7 +138,9 @@ def find_in_sentence(word: str, sentence: str):
 
             if is_phrasal and first not in verbs:
                 continue
-            return option, senses
+            # Third value: the written form, only if it differs from the entry
+            # 3つ目の値: 見出し語と違うときだけ、書かれていた形
+            return option, senses, (phrase if option != phrase else "")
     return None
 
 def has_verb(word: str) -> bool:
@@ -238,38 +243,37 @@ def get_examples(word: str):
 @app.get("/lookup", response_model=LookupResult)
 def lookup(word: str, background_tasks: BackgroundTasks, sentence: str = ""):
     # "US" (capitals) means the country; "us" (lowercase) is the pronoun
-    # 大文字の "US" は国、小文字の "us" は代名詞
     raw = word.strip().strip(",;:!?\"'()“”")
     key = ACRONYMS.get(raw)
     if key:
         senses = find_senses(key)
         if senses:
             return {"word": key, "senses": senses, "examples": find_examples(key)}
+
     clean = strip_possessive(normalize(word))
+    written = ""     # the inflected form as written, if any / 活用形の元の形
     senses = []
 
-    # 0) If the subtitle line was sent, look for a phrase around the word
-    # 字幕の1行が送られてきた場合は、単語の周りのフレーズを探す
+    # 0) Phrase around the word, if the subtitle line was sent
     if sentence:
         hit = find_in_sentence(word, sentence)
         if hit:
-            clean, senses = hit
+            clean, senses, written = hit
 
     # 1) Inflected form with a base-form entry: use the base form
-    # 活用形で基本形に辞書エントリがあれば、基本形を使う
     if not senses:
         hit = prefer_lemma(clean)
         if hit:
+            written = clean
             clean, senses = hit
 
-    # 2) Otherwise the exact match / なければ完全一致
+    # 2) Otherwise the exact match
     if not senses:
         senses = find_senses(clean)
 
+    # 3) Not found: AI entry (if enabled), else 404
     ai = False
     if not senses:
-        # Nothing found: generate now and wait (the popup has nothing else to show)
-        # 何も見つからない: 今作って待つ（ポップアップに出せるものがないため）
         if worth_generating(clean, missing=True):
             generate_word(clean, sentence)
         senses = find_ai_senses(clean)
@@ -280,15 +284,18 @@ def lookup(word: str, background_tasks: BackgroundTasks, sentence: str = ""):
 
     examples, ai_examples = get_examples(clean)
     if not examples and worth_generating(clean, missing=False):
-        # Has meanings, lacks examples: generate in the background for next time
-        # 意味はあるが例文がない: 裏で作って、次回から表示する
         background_tasks.add_task(generate_word, clean, sentence)
+
+    inflection = None
+    if written and written != clean:
+        inflection = {"form": written, **inflection_kind(written, sentence)}
 
     return {
         "word": clean,
         "senses": senses,
         "examples": examples,
         "ai_generated": ai or ai_examples,
+        "inflection": inflection,
     }
 
 def build_back(senses, examples, context=""):
