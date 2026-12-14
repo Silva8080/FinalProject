@@ -13,7 +13,7 @@
   let popupData = null;
   let popupSentence = '';
   let shiftPressed = false;
-  let hoverTimer = null;
+  let hoverFrame = null;
   let lastHoverKey = '';
   let lookupSequence = 0;
   let highlight = null;
@@ -110,7 +110,8 @@
     activeRange = null;
   }
   function clearInteraction() {
-    clearTimeout(hoverTimer);
+    if (hoverFrame !== null) cancelAnimationFrame(hoverFrame);
+    hoverFrame = null;
     lastHoverKey = '';
     ++lookupSequence;
     removeHighlight();
@@ -182,7 +183,7 @@
     for (const type of ['mousedown','mouseup','click','dblclick','wheel']) {
       el.addEventListener(type, event => event.stopPropagation(), {passive: type === 'wheel'});
     }
-    el.addEventListener('mouseenter', () => clearTimeout(hoverTimer));
+    el.addEventListener('mouseenter', () => { if (hoverFrame !== null) cancelAnimationFrame(hoverFrame); hoverFrame = null; });
     document.body.appendChild(el);
     popup = el;
     popupData = data;
@@ -319,19 +320,31 @@
   document.addEventListener('mousemove', event => {
     lastPointer = {x:event.clientX, y:event.clientY};
     if (!shiftPressed) return;
-    if (insidePopup(event.target)) {clearTimeout(hoverTimer); return;}
-    clearTimeout(hoverTimer);
-    const {x, y} = lastPointer;
-    hoverTimer = setTimeout(() => {
-      if (!shiftPressed) return;
+    if (insidePopup(event.target)) {
+      if (hoverFrame !== null) cancelAnimationFrame(hoverFrame);
+      hoverFrame = null;
+      return;
+    }
+    // Schedule at most one hit test per animation frame, using the latest pointer.
+    if (hoverFrame !== null) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = null;
+      if (!shiftPressed || !lastPointer) return;
+      const {x, y} = lastPointer;
+      const element = document.elementFromPoint(x, y);
+      if (insidePopup(element) || isEditable(element)) return;
       const result = (isYouTube() ? captionHover(x, y) : null) || normalHover(x, y);
-      if (!result?.word) {lastHoverKey = ''; return;}
+      if (!result?.word) {
+        lastHoverKey = '';
+        // Do not clear an existing result just because the pointer left the text.
+        return;
+      }
       const key = JSON.stringify([result.word, result.sentence]);
       if (key === lastHoverKey) return;
       lastHoverKey = key;
       paintHighlight(result);
       executeLookup(result.word, result.sentence);
-    }, 1);
+    });
   });
 
   function selectionLookup(event) {
@@ -358,9 +371,9 @@
     if (key === 's') {event.preventDefault(); if (popupData) speak(popupData.word);}
   });
   document.addEventListener('keyup', event => {
-    if (event.key === 'Shift') {shiftPressed = false; clearTimeout(hoverTimer); lastHoverKey = '';}
+    if (event.key === 'Shift') {shiftPressed = false; if (hoverFrame !== null) cancelAnimationFrame(hoverFrame); hoverFrame = null; lastHoverKey = '';}
   });
-  window.addEventListener('blur', () => {shiftPressed = false; clearTimeout(hoverTimer); lastHoverKey = '';});
+  window.addEventListener('blur', () => {shiftPressed = false; if (hoverFrame !== null) cancelAnimationFrame(hoverFrame); hoverFrame = null; lastHoverKey = '';});
   document.addEventListener('click', event => {
     if (popup && !popup.contains(event.target)) clearInteraction();
   });
