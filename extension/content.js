@@ -2,7 +2,7 @@
   if (window.__easyReadV41Installed) return;
   window.__easyReadV41Installed = true;
   console.log('EasyRead V4.1 loaded');
-  const CACHE_TTL=1800000,CACHE_MAX=300,STUDY_DELAY=1000,HOVER_HISTORY_DELAY=1500;
+  const CACHE_TTL=1800000,CACHE_MAX=300,STUDY_DELAY=1000,HOVER_HISTORY_DELAY=1000;
   const ANKI_KEY='easyread_anki_saved_v3',STUDY_KEY='easyread_v4_study',NOTE_KEY='easyread_v4_video_notes',IGNORE_KEY='easyread_v41_ignored';
   const cache=new Map(),pending=new Map();
   const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
@@ -45,10 +45,18 @@
     write(STUDY_KEY,study);scheduleWeak();
   }
   function cancelTimers(){clearTimeout(studyTimer);clearTimeout(historyTimer);studyTimer=null;historyTimer=null;}
-  function scheduleRecords(word,id,isHover){cancelTimers();
-    studyTimer=setTimeout(()=>{studyTimer=null;if(id===seq&&popup?.isConnected&&norm(popupData?.word)===norm(word))recordStudy(word);},STUDY_DELAY);
-    if(isHover)historyTimer=setTimeout(()=>{historyTimer=null;if(id===seq&&popup?.isConnected&&norm(popupData?.word)===norm(word))saveHistory(word).then(refreshHistory);},HOVER_HISTORY_DELAY);
-    else saveHistory(word).then(refreshHistory);
+  function scheduleRecords(word,id,isHover,data,sentence,video){
+    cancelTimers();
+    const stillShowing=()=>id===seq&&popup?.isConnected&&norm(popupData?.word)===norm(word);
+    studyTimer=setTimeout(()=>{studyTimer=null;if(stillShowing())recordStudy(word);},STUDY_DELAY);
+    const commit=()=>{
+      if(!stillShowing())return;
+      saveHistory(word).then(refreshHistory);
+      // Preserve the playback position captured when the translation appeared.
+      if(video)recordVideo(data,sentence,video);
+    };
+    if(isHover)historyTimer=setTimeout(()=>{historyTimer=null;commit();},HOVER_HISTORY_DELAY);
+    else commit();
   }
   function recordVideo(data,sentence,video){if(!video)return;const list=Array.isArray(notes[video.id]?.items)?notes[video.id].items:[];
     const item={word:data.word,sentence:sentence.slice(0,500),meaning:data.senses?.[0]?.meanings?.[0]||'',seconds:video.seconds,at:Date.now()};
@@ -132,9 +140,9 @@
   async function executeLookup(word,sentence='',hover=null,isHover=false){word=String(word||'').trim();if(!word||word.length>100)return;
     const id=++seq;cancelTimers();const data=await lookup(word,sentence);if(id!==seq||!data)return;
     if(hover?.range)paint(phraseRange(hover,data.word)||hover.range);
-    const video=currentVideo();recordVideo(data,sentence,video);
+    const video=currentVideo();
     await showPopup(data,sentence,video);if(id!==seq){closePopup();return;}
-    scheduleRecords(data.word,id,isHover);
+    scheduleRecords(data.word,id,isHover,data,sentence,video);
   }
   function getSentence(){const s=window.getSelection();if(!s?.rangeCount)return '';const n=s.getRangeAt(0).commonAncestorContainer,e=n.nodeType===Node.ELEMENT_NODE?n:n.parentElement;return e?.innerText||e?.textContent||'';}
   function caption(){return [...document.querySelectorAll('.ytp-caption-segment')].map(e=>e.textContent||'').join(' ').replace(/\s+/g,' ').trim();}
@@ -193,7 +201,7 @@
     const ranges=[],walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(n){const e=n.parentElement;
       return !e||e.closest('script,style,noscript,textarea,input,[contenteditable],#easyread-popup,#easyread-notebook,.ytp-caption-window-container')||!n.textContent?.trim()?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
     }});let node,visited=0;
-    while((node=walker.nextNode())&&visited++<2000&&ranges.length<150){const text=node.textContent||'';if(text.length>3000)continue;const lower=text.toLowerCase();
+    while((node=walker.nextNode())&&visited++<2000&&ranges.length<150){const text=node.textContent||'';if(text.length>1000)continue;const lower=text.toLowerCase();
       for(const phrase of weak){let start=0,index;while((index=lower.indexOf(phrase,start))!==-1&&ranges.length<150){start=index+phrase.length;
         if((index>0&&/[a-z'-]/i.test(text[index-1]))||(start<text.length&&/[a-z'-]/i.test(text[start])))continue;
         const r=document.createRange();r.setStart(node,index);r.setEnd(node,start);ranges.push(r);
